@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#101827">
+<title>DocX PDF Editor</title>
+<style>
+:root{--bg:#0b1220;--panel:#111c2e;--panel2:#17243a;--line:#26364f;--text:#edf3ff;--muted:#9aabc4;--blue:#4d8dff;--green:#36c995}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,system-ui,Arial,sans-serif}
+header{height:66px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;border-bottom:1px solid var(--line);background:#101827;position:sticky;top:0;z-index:10}
+.brand{display:flex;align-items:center;gap:11px;font-size:19px;font-weight:800}.logo{width:35px;height:35px;border-radius:10px;background:linear-gradient(135deg,#438cff,#7857e8);display:grid;place-items:center;font-weight:900}
+.actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.btn{border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:9px 13px;border-radius:9px;cursor:pointer;font-weight:650}.btn:hover{border-color:var(--blue)}.primary{background:var(--blue);border-color:var(--blue);color:white}.green{background:#147d61;border-color:#147d61;color:white}
+main{display:grid;grid-template-columns:245px minmax(0,1fr);min-height:calc(100vh - 66px)}
+aside{background:var(--panel);border-right:1px solid var(--line);padding:18px;display:flex;flex-direction:column;gap:16px}
+.section-title{font-size:11px;letter-spacing:1.1px;color:var(--muted);font-weight:800;text-transform:uppercase;margin-bottom:8px}
+.drop{border:1px dashed #526783;border-radius:13px;padding:20px 12px;text-align:center;color:var(--muted);cursor:pointer}.drop strong{display:block;color:var(--text);margin:7px 0}.drop:hover{border-color:var(--blue)}
+.hint{font-size:12px;color:var(--muted)}.tool{width:100%;text-align:left;margin:3px 0}.tool.active{border-color:var(--blue);background:#1b3151}
+#pageList{display:flex;flex-direction:column;gap:7px;max-height:35vh;overflow:auto}.pageThumb{padding:9px;border:1px solid var(--line);border-radius:8px;cursor:pointer;color:var(--muted)}.pageThumb.active{border-color:var(--blue);color:white;background:#1b3151}
+.workspace{min-width:0;display:flex;flex-direction:column}.toolbar{display:flex;align-items:center;gap:8px;padding:12px 17px;border-bottom:1px solid var(--line);background:#0f1929;flex-wrap:wrap}.toolbar .spacer{flex:1}
+.stage{padding:28px;overflow:auto;display:flex;justify-content:center;align-items:flex-start;min-height:calc(100vh - 125px);background:radial-gradient(#1a2940 1px,transparent 1px);background-size:18px 18px}
+#empty{margin:auto;text-align:center;max-width:430px;color:var(--muted)}#empty .big{font-size:56px}#empty h2{color:var(--text)}
+#pages{display:flex;flex-direction:column;gap:24px;align-items:center}
+.page-wrap{position:relative;background:white;box-shadow:0 10px 35px #0008;max-width:none}
+.page-wrap canvas{display:block}
+.text-layer{position:absolute;inset:0;overflow:hidden}
+.edit-text{position:absolute;margin:0;padding:0 2px;border:1px solid transparent;border-radius:2px;background:rgba(255,255,255,.94);color:#111;outline:none;white-space:pre;min-width:12px;line-height:1.15;font-family:Arial,sans-serif;transform-origin:top left}
+.edit-text:hover,.edit-text:focus{border-color:#438cff;background:#fff;z-index:3}
+.edit-text.changed{background:#e8f3ff;border-color:#438cff}
+.added-text{position:absolute;min-width:90px;min-height:24px;padding:3px;border:1px solid #438cff;background:#fff;color:#111;z-index:4}
+.status{font-size:12px;color:var(--muted)}.notice{padding:10px;border-radius:9px;background:#172a40;color:#bcd4f4;font-size:12px}
+input[type=file]{display:none}
+@media(max-width:760px){main{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line)}#pageList{max-height:110px}.stage{padding:12px}.toolbar{padding:9px}.brand{font-size:16px}header{padding:0 12px}.actions .btn{padding:8px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand"><div class="logo">D</div>DocX PDF Editor</div>
+ <div class="actions">
+  <button class="btn" id="openBtn">＋ Open PDF</button>
+  <button class="btn primary" id="saveBtn" disabled>↓ Export PDF</button>
+ </div>
+</header>
+<main>
+<aside>
+ <div>
+  <div class="section-title">Your document</div>
+  <div class="drop" id="drop"><div style="font-size:27px">📄</div><strong>Choose a PDF file</strong><span class="hint">or drag and drop it here</span></div>
+  <input id="fileInput" type="file" accept="application/pdf">
+  <div class="hint" id="fileName" style="margin-top:8px">No file selected</div>
+ </div>
+ <div>
+  <div class="section-title">Editing tools</div>
+  <button class="btn tool active" id="selectTool">↖ Select and edit text</button>
+  <button class="btn tool" id="addTool">T Add new text</button>
+  <div class="hint" style="margin-top:8px">Select any detected text on the page and type to replace it. Use “Add new text” to place extra text.</div>
+ </div>
+ <div>
+  <div class="section-title">Pages</div>
+  <div id="pageList"><div class="hint">Pages will appear here.</div></div>
+ </div>
+ <div class="notice">Tip: For best results, use text-based PDFs. Scanned/image-only PDFs need OCR before their text can be edited.</div>
+ <div class="hint" id="status">Ready</div>
+</aside>
+<section class="workspace">
+ <div class="toolbar">
+  <button class="btn" id="prevBtn" disabled>←</button>
+  <span id="pageLabel">Page — / —</span>
+  <button class="btn" id="nextBtn" disabled>→</button>
+  <span class="spacer"></span>
+  <button class="btn" id="zoomOut">−</button><span id="zoomLabel">100%</span><button class="btn" id="zoomIn">＋</button>
+ </div>
+ <div class="stage">
+  <div id="empty"><div class="big">📑</div><h2>Your PDF workspace</h2><p>Open a PDF to start editing text, changing headings, or adding new text.</p><button class="btn primary" onclick="document.getElementById('fileInput').click()">Open your first PDF</button></div>
+  <div id="pages"></div>
+ </div>
+</section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script>
+(() => {
+ const $=id=>document.getElementById(id);
+ const fileInput=$('fileInput'),pagesEl=$('pages'),pageList=$('pageList'),empty=$('empty');
+ let pdfDoc=null,pdfBytes=null,fileName='',pageData=[],current=1,scale=1,mode='select';
+ if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+ function status(s){$('status').textContent=s}
+ function setMode(m){mode=m;$('selectTool').classList.toggle('active',m==='select');$('addTool').classList.toggle('active',m==='add');status(m==='add'?'Click a page to place new text':'Select text to edit')}
+ $('openBtn').onclick=()=>fileInput.click();
+ $('drop').onclick=()=>fileInput.click();
+ $('selectTool').onclick=()=>setMode('select');
+ $('addTool').onclick=()=>setMode('add');
+ fileInput.onchange=e=>{const f=e.target.files[0];if(f)loadFile(f)};
+ $('drop').ondragover=e=>{e.preventDefault();$('drop').style.borderColor='#4d8dff'};
+ $('drop').ondragleave=()=> $('drop').style.borderColor='';
+ $('drop').ondrop=e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f&&f.type==='application/pdf')loadFile(f);else status('Please drop a PDF file')};
+ async function loadFile(file){
+  if(!window.pdfjsLib||!window.PDFLib){alert('PDF libraries could not load. Check your internet connection and reload.');return}
+  try{
+   status('Opening PDF…');fileName=file.name;pdfBytes=await file.arrayBuffer();
+   pdfDoc=await pdfjsLib.getDocument({data:pdfBytes.slice(0)}).promise;
+   pageData=[];current=1;scale=1;
+   $('fileName').textContent=file.name;$('saveBtn').disabled=false;empty.style.display='none';
+   for(let n=1;n<=pdfDoc.numPages;n++){
+    const page=await pdfDoc.getPage(n),viewport=page.getViewport({scale:1});
+    const text=await page.getTextContent();
+    pageData.push({page,viewport,items:text.items.filter(x=>x.str&&x.str.trim()),added:[]});
+   }
+   buildPageList();await showPage(1);status('PDF ready · '+pdfDoc.numPages+' page(s)');
+  }catch(err){console.error(err);status('Could not open this PDF');alert('This PDF could not be opened. It may be encrypted or damaged.')}
+ }
+ function buildPageList(){
+  pageList.innerHTML='';
+  pageData.forEach((p,i)=>{const b=document.createElement('div');b.className='pageThumb'+(i+1===current?' active':'');b.textContent='📄  Page '+(i+1);b.onclick=()=>showPage(i+1);pageList.appendChild(b)});
+ }
+ async function showPage(n){
+  if(!pdfDoc)return;current=n;pagesEl.innerHTML='';
+  const d=pageData[n-1],vp=d.page.getViewport({scale});
+  const wrap=document.createElement('div');wrap.className='page-wrap';wrap.style.width=vp.width+'px';wrap.style.height=vp.height+'px';
+  const canvas=document.createElement('canvas');canvas.width=Math.ceil(vp.width*devicePixelRatio);canvas.height=Math.ceil(vp.height*devicePixelRatio);canvas.style.width=vp.width+'px';canvas.style.height=vp.height+'px';
+  const ctx=canvas.getContext('2d');ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+  await d.page.render({canvasContext:ctx,viewport:vp}).promise;
+  const layer=document.createElement('div');layer.className='text-layer';
+  const sx=vp.width/d.viewport.width,sy=vp.height/d.viewport.height;
+  d.items.forEach((item,i)=>{
+   const tx=pdfjsLib.Util.transform(vp.transform,item.transform);
+   const x=tx[4],baseline=tx[5],fontHeight=Math.max(8,Math.hypot(tx[2],tx[3]));
+   const width=Math.max(12,item.width*scale);
+   const el=document.createElement('input');el.type='text';el.className='edit-text';el.value=item.str;
+   el.dataset.index=i;el.style.left=x+'px';el.style.top=(baseline-fontHeight*0.88)+'px';
+   el.style.width=Math.max(width,Math.min(420,item.str.length*fontHeight*.55+8))+'px';
+   el.style.height=Math.max(12,fontHeight*1.25)+'px';el.style.fontSize=fontHeight+'px';
+   el.title='Edit this text';
+   el.addEventListener('input',()=>{el.classList.add('changed');item._edited=el.value});
+   layer.appendChild(el);
+  });
+  d.added.forEach(a=>makeAddedInput(layer,a));
+  wrap.append(canvas,layer);pagesEl.appendChild(wrap);
+  layer.addEventListener('click',e=>{
+   if(mode!=='add'||e.target!==layer)return;
+   const r=layer.getBoundingClientRect(),a={x:e.clientX-r.left,y:e.clientY-r.top,text:'New text',size:18*scale};
+   d.added.push(a);makeAddedInput(layer,a,true);
+  });
+  $('pageLabel').textContent='Page '+n+' / '+pdfDoc.numPages;
+  $('prevBtn').disabled=n===1;$('nextBtn').disabled=n===pdfDoc.numPages;
+  [...pageList.children].forEach((x,i)=>x.classList.toggle('active',i===n-1));
+  $('zoomLabel').textContent=Math.round(scale*100)+'%';
+ }
+ function makeAddedInput(layer,a,focus=false){
+  const el=document.createElement('input');el.className='added-text';el.value=a.text;el.style.left=a.x+'px';el.style.top=a.y+'px';el.style.fontSize=a.size+'px';el.style.width=Math.max(110,a.text.length*a.size*.6)+'px';
+  el.oninput=()=>{a.text=el.value;el.style.width=Math.max(110,a.text.length*a.size*.6)+'px'};
+  el.onkeydown=e=>{if(e.key==='Escape'){const d=pageData[current-1];d.added=d.added.filter(x=>x!==a);el.remove()}};
+  layer.appendChild(el);if(focus)el.focus();
+ }
+ $('prevBtn').onclick=()=>showPage(current-1);$('nextBtn').onclick=()=>showPage(current+1);
+ $('zoomIn').onclick=()=>{if(pdfDoc&&scale<2.5){scale=Math.min(2.5,scale+.15);showPage(current)}};
+ $('zoomOut').onclick=()=>{if(pdfDoc&&scale>.5){scale=Math.max(.5,scale-.15);showPage(current)}};
+ $('saveBtn').onclick=exportPdf;
+ async function exportPdf(){
+  if(!pdfBytes||!window.PDFLib)return;
+  try{
+   status('Preparing edited PDF…');$('saveBtn').disabled=true;
+   const {PDFDocument,rgb,StandardFonts}=PDFLib;
+   const out=await PDFDocument.load(pdfBytes);
+   const font=await out.embedFont(StandardFonts.Helvetica);
+   for(let i=0;i<pageData.length;i++){
+    const d=pageData[i],p=out.getPage(i),{width:pw,height:ph}=p.getSize();
+    const vp=d.page.getViewport({scale:1});
+    for(const item of d.items){
+     if(item._edited===undefined||item._edited===item.str)continue;
+     const tx=pdfjsLib.Util.transform(vp.transform,item.transform);
+     const x=tx[4],baseline=tx[5],h=Math.max(8,Math.hypot(tx[2],tx[3]));
+     const w=Math.max(item.width, item.str.length*h*.35);
+     const x0=x, yTop=baseline-h*.92;
+     const pdfX=x0*pw/vp.width, pdfY=ph-(yTop+h*1.2)*ph/vp.height;
+     const pdfW=w*pw/vp.width, pdfH=h*1.45*ph/vp.height;
+     p.drawRectangle({x:pdfX-1,y:pdfY-1,width:pdfW+3,height:pdfH+2,color:rgb(1,1,1)});
+     const replacement=item._edited;
+     if(replacement.trim())p.drawText(replacement,{x:pdfX,y:pdfY+pdfH*.16,size:h*ph/vp.height*.88,font,bold:false,color:rgb(0,0,0),maxWidth:Math.max(10,pw-pdfX-8)});
+    }
+    for(const a of d.added){
+     if(!a.text.trim())continue;
+     const x=a.x*pw/vp.width,y=ph-(a.y+a.size*1.1)*ph/vp.height;
+     p.drawText(a.text,{x,y,size:a.size*ph/vp.height,font,color:rgb(0,0,0),maxWidth:pw-x-8});
+    }
+   }
+   const bytes=await out.save();const blob=new Blob([bytes],{type:'application/pdf'}),url=URL.createObjectURL(blob);
+   const link=document.createElement('a');link.href=url;link.download=(fileName.replace(/\.pdf$/i,'')||'document')+'_edited.pdf';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+   status('Export complete'); 
+  }catch(err){console.error(err);status('Export failed');alert('Could not export this PDF. Some PDFs use unsupported text encoding or restrictions.')}
+  finally{$('saveBtn').disabled=false}
+ }
+})();
+</script>
+</body>
+</html>
